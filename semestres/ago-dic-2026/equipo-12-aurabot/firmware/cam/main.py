@@ -1,8 +1,10 @@
 # ============================================
 # Proyecto:  AuraBot — Asistente Interactivo de Escritorio
-# Archivo:   main.py (Cámara — Freenove WROVER)
-# Objetivo:  Capturar y publicar frames RGB565 bajo demanda por MQTT
-# Equipo:    Sandoval Cuevas Pedro (23240325), Taboada Ramírez Salvador (23240999), Barroso Garcia Braulio Axel (23240327)
+# Archivo:   firmware/cam/main.py
+# Objetivo:  Capturar y publicar frames RGB565 (160x120) bajo demanda por MQTT
+#            desde placa ESP32-CAM (Freenove WROVER)
+# Equipo:    Sandoval Cuevas Pedro (23240325), Taboada Ramírez Salvador (23240999),
+#            Barroso Garcia Braulio Axel (23240327)
 # Materia:   Sistemas Programables — ISC TecNM León
 # Semestre:  ago-dic-2026
 # ============================================
@@ -13,7 +15,10 @@ import camera
 import gc
 from umqtt.simple import MQTTClient
 import config
-from machine import Pin, I2C
+from machine import Pin, I2C, reset
+
+# Pausa inicial para estabilizar voltaje de la cámara OV2640 tras encendido en frío
+time.sleep(1.5)
 
 T_NODO = b"aurabot/actuador/nodo/cam"
 T_CAM = b"aurabot/sensor/camara/cam"
@@ -23,13 +28,15 @@ enviando_fotos = False
 
 def conectar_wifi():
     estacion = network.WLAN(network.STA_IF)
+    estacion.active(False)
+    time.sleep(0.2)
     estacion.active(True)
     estacion.connect(config.WIFI_SSID, config.WIFI_CLAVE)
     print("Conectando a WiFi...")
     inicio = time.ticks_ms()
     while not estacion.isconnected():
         if time.ticks_diff(time.ticks_ms(), inicio) > 15000:
-            print("Error: Timeout WiFi")
+            print("Error: Timeout WiFi. Reiniciando placa...")
             return False
         time.sleep(0.5)
     print("WiFi conectado. IP:", estacion.ifconfig()[0])
@@ -71,19 +78,7 @@ def iniciar_mqtt():
         print("Fallo MQTT:", e)
         return None
 
-def main():
-    global enviando_fotos
-
-    if not conectar_wifi():
-        return
-
-    cliente_mqtt = iniciar_mqtt()
-    if not cliente_mqtt:
-        return
-
-    # ==============================================
-    # INICIALIZACIÓN DE CÁMARA (FREENOVE WROVER)
-    # ==============================================
+def iniciar_camara():
     try:
         print("Mapeando pines de la Freenove WROVER...")
         i2c_cam = I2C(0, scl=Pin(27), sda=Pin(26), freq=100000)
@@ -98,12 +93,37 @@ def main():
             pixel_format=camera.PixelFormat.RGB565,
             frame_size=camera.FrameSize.QQVGA
         )
-
-        time.sleep(1)
+        time.sleep(0.8)
+        # Captura de prueba para despertar el sensor OV2640
+        _ = cam.capture()
+        gc.collect()
         print("Cámara inicializada exitosamente (160x120 RGB565).")
+        return cam
     except Exception as e:
         print("Error al iniciar cámara:", e)
-        return
+        return None
+
+def main():
+    global enviando_fotos
+
+    # 1. Inicializar cámara primero con reintento automático
+    cam = iniciar_camara()
+    if not cam:
+        time.sleep(2)
+        reset()
+
+    # 2. Conectar Wi-Fi (si falla en arranque en frío, reinicia sola)
+    if not conectar_wifi():
+        time.sleep(2)
+        reset()
+
+    # 3. Conectar MQTT
+    cliente_mqtt = iniciar_mqtt()
+    if not cliente_mqtt:
+        time.sleep(2)
+        reset()
+
+    ultimo_ping = time.ticks_ms()
 
     # ==============================================
     # CICLO DE CAPTURA Y PUBLICACIÓN BAJO DEMANDA
@@ -111,6 +131,11 @@ def main():
     while True:
         try:
             cliente_mqtt.check_msg()
+
+            # Mantener viva la sesión MQTT cada 15s cuando está en espera
+            if time.ticks_diff(time.ticks_ms(), ultimo_ping) > 15000:
+                cliente_mqtt.ping()
+                ultimo_ping = time.ticks_ms()
 
             if enviando_fotos:
                 buf = cam.capture()
@@ -122,11 +147,16 @@ def main():
             else:
                 time.sleep(0.05)
 
-        except OSError:
-            print("Pérdida de conexión MQTT. Reconectando...")
+        except Exception as e:
+            print("Error en ciclo MQTT/Cámara:", e)
             enviando_fotos = False
-            time.sleep(5)
-            cliente_mqtt = iniciar_mqtt()
+            time.sleep(3)
+            try:
+                cliente_mqtt = iniciar_mqtt()
+                if not cliente_mqtt:
+                    reset()
+            except Exception:
+                reset()
 
 if __name__ == "__main__":
     main()

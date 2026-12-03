@@ -1,3 +1,6 @@
+# Librería de terceros: micropython-umqtt.simple (v1.3.4)
+# Dependencia utilizada en el proyecto AuraBot — Sistemas Programables (ago-dic-2026)
+
 import usocket as socket
 import ustruct as struct
 from ubinascii import hexlify

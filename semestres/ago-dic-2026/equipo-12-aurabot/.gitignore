@@ -3,3 +3,8 @@ serviceAccountKey.json
 __pycache__/
 *.pyc
 .env
+# Datos biométricos y modelos locales
+**/datos_validacion/
+**/modelo_rostro.yml
+**/usuarios.json
+*firebase*.json
