@@ -1,6 +1,6 @@
 # Interfaz Web — Dashboard AuraBot
 
-Panel de monitoreo y control remoto en tiempo real conectado a **Firebase Realtime Database** (`aurabot-4ba95-default-rtdb`).
+Panel de monitoreo de solo lectura en tiempo real conectado a **Firebase Realtime Database** (`aurabot-4ba95-default-rtdb`).
 
 ## Estructura de archivos
 
@@ -8,7 +8,7 @@ Panel de monitoreo y control remoto en tiempo real conectado a **Firebase Realti
 | :--- | :--- |
 | `index.html` | Estructura semántica del centro de mando y tarjetas de telemetría |
 | `style.css` | Hoja de estilos responsiva en tema oscuro con indicadores de estado |
-| `app.js` | Lógica modular con Firebase Web SDK v10 (`onValue`, `set`, `limitToLast`) |
+| `app.js` | Lógica modular con Firebase Web SDK v10 (`onValue`, `limitToLast`) |
 
 ## Funcionalidades
 
